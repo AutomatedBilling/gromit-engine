@@ -1,0 +1,51 @@
+---------------------------------------------------------------------------------------------------
+Version: 0.0.6
+Date: 21. 12. 2026
+  Major Features:
+    - Lay mode destroys trees and rocks in the next rail's footprint. Nothing is collected.
+    - Water under that footprint spends landfill from the cargo wagon, one per tile.
+    - Cliffs, buildings, conflicting rails, biters, spawners, and worms stop placement.
+  Changes:
+    - The short-supply message now says "not enough rails".
+---------------------------------------------------------------------------------------------------
+Version: 0.0.5
+Date: 21. 12. 2026
+  Major Features:
+    - Lay mode follows A and D. Hold A for a left curve, D for a right curve, and neither to stay straight.
+    - A quarter turn is four rail pieces. Each curve piece spends 3 rails from the cargo wagon.
+---------------------------------------------------------------------------------------------------
+Version: 0.0.4
+Date: 21. 12. 2026
+  Changes:
+    - The in-game name is Gromit Engine.
+    - Top speed is 0.2, down from 0.3.
+    - Lay mode places the next straight rail closer to the train.
+---------------------------------------------------------------------------------------------------
+Version: 0.0.3
+Date: 21. 12. 2026
+  Major Features:
+    - Lay mode builds the next straight rail when the driven engine reaches the end of the track.
+    - Rails come from cargo wagons on the train. A straight rail spends 1 rail.
+    - While you keep driving forward, Lay mode keeps placing straight rails so the train does not hitch to a stop.
+  Info:
+    - Curves, Ghost building, landfill, and obstacle clearing are not in this version yet.
+    - With no cargo wagon, no rails, or a blocked end, the engine shows a short popup and does not place.
+---------------------------------------------------------------------------------------------------
+Version: 0.0.2
+Date: 21. 12. 2026
+  Major Features:
+    - N cycles the driven Gromit engine through Off, Lay, and Ghost.
+    - Each mode change shows a floating popup.
+  Info:
+    - Track laying is still not in this version. Off, Lay, and Ghost currently only change the stored mode.
+    - The mode key is rebindable in the controls menu.
+---------------------------------------------------------------------------------------------------
+Version: 0.0.1
+Date: 21. 12. 2026
+  Major Features:
+    - Gromit engine: a slower locomotive cloned from the base locomotive.
+    - Recipe: 1 locomotive and 1 fast inserter. Unlocks immediately after railway.
+  Info:
+    - Stock locomotive art. Track laying, mode switching, and wagon supply are not in this version.
+    - Top speed is 0.3, one quarter of the vanilla locomotive.
+    - Remote driving is off.

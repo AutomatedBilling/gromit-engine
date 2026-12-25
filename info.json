@@ -1,0 +1,12 @@
+{
+  "name": "gromit-engine",
+  "version": "0.0.6",
+  "title": "Gromit Engine",
+  "author": "bill5125",
+  "factorio_version": "2.1",
+  "description": "A slow locomotive for laying the first railway. N cycles Off, Lay, and Ghost while driving. Lay mode builds rails from cargo wagons, clears trees and rocks, and landfills water.",
+  "homepage": "https://github.com/AutomatedBilling/gromit-engine",
+  "dependencies": [
+    "base >= 2.1"
+  ]
+}
