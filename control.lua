@@ -1,4 +1,6 @@
 local ENGINE = "gromit-engine"
+local couplers = require("couplers")
+local paw = require("paw")
 local CYCLE_INPUT = "gromit-engine-cycle-mode"
 local RAIL_PLANNER = "rail"
 -- Place the next rail only when the rail under the front of the train has no rail ahead.
@@ -39,6 +41,8 @@ end
 
 local function set_mode(entity, mode)
   ensure_storage()
+  local state = storage.handcars and storage.handcars[entity.unit_number]
+  if state then paw.stop(state) end
   storage.modes[engine_key(entity)] = mode
 end
 
@@ -186,7 +190,8 @@ local function open_end_ahead(train)
 
     distance = distance + (ahead.rail.rail_length or 2)
     if distance > LOOKAHEAD then
-      return nil
+      -- The second and third results are for visual anticipation only.
+      return nil, ahead, rail_end
     end
     rail_end = ahead
   end
@@ -471,8 +476,16 @@ local function try_lay(player, engine)
     return
   end
 
-  local rail_end = open_end_ahead(train)
+  local state = storage.handcars[engine.unit_number]
+  local rail_end, ahead, current = open_end_ahead(train)
   if not rail_end then
+    if ahead and state and train.front_stock == engine and not state.practice and not state.flight
+        and train.speed > 0 and #train.cargo_wagons > 0 then
+      local beyond = ahead.make_copy()
+      if not beyond.move_natural() and cargo_item_count(train, RAIL_PLANNER) > 0 then
+        paw.approach(state, current.location.position, ahead.location.position)
+      end
+    end
     return
   end
 
@@ -536,6 +549,7 @@ local function try_lay(player, engine)
     end
   end
 
+  local connection = rail_end.location.position
   local placed = surface.create_entity{
     name = extension.name,
     position = extension.position,
@@ -552,11 +566,19 @@ local function try_lay(player, engine)
   if not remove_cargo_items(train, RAIL_PLANNER, cost) then
     placed.destroy()
     notice(player, engine, "no-rails")
+    return
+  end
+  if state and engine.valid and train.valid and train.front_stock == engine then
+    paw.placed(state, connection)
   end
 end
 
 script.on_init(ensure_storage)
-script.on_configuration_changed(ensure_storage)
+script.on_configuration_changed(function()
+  ensure_storage()
+  couplers.rescan()
+end)
+script.on_event(defines.events.on_train_created, couplers.train_created)
 
 script.on_event(CYCLE_INPUT, function(event)
   local player = game.get_player(event.player_index)
@@ -565,12 +587,151 @@ script.on_event(CYCLE_INPUT, function(event)
   end
 end)
 
+-- Only standard ground rails have a known rail-item price. Never substitute
+-- a straight piece for a missing blueprint segment.
+local ghost_rails = {
+  ["straight-rail"]=true, ["half-diagonal-rail"]=true,
+  ["curved-rail-a"]=true, ["curved-rail-b"]=true,
+}
+
+local function ghost_candidates(engine, area)
+  local result = {}
+  for _, ghost in pairs(engine.surface.find_entities_filtered{
+      area=area, type="entity-ghost", force=engine.force}) do
+    if ghost_rails[ghost.ghost_name] and ghost.quality.name == "normal" then
+      result[#result+1] = ghost
+    end
+  end
+  return result
+end
+
+local function connected_ghosts(rail_end, ghosts, turn)
+  local matches = {}
+  if #ghosts == 0 then return matches end
+  local preferred = (rail_end.location.direction + turn) % 16
+  for _, ext in pairs(rail_end.get_rail_extensions(RAIL_PLANNER)) do
+    for _, ghost in ipairs(ghosts) do
+      local p = ghost.position
+      if ghost.ghost_name == ext.name and ghost.direction == ext.direction
+          and p.x == ext.position.x and p.y == ext.position.y then
+        if ext.goal.direction == preferred then table.insert(matches,1,ghost)
+        else matches[#matches+1] = ghost end
+        break
+      end
+    end
+  end
+  return matches
+end
+
+local function build_ghost(player, engine, state, ghost, target)
+  local train = engine.train
+  local cost = rail_cost(ghost.ghost_name)
+  if #train.cargo_wagons == 0 then notice(player,engine,"no-wagon") return end
+  if cargo_item_count(train, RAIL_PLANNER) < cost then
+    notice(player,engine,"no-rails")
+    return
+  end
+  local pos, tags = ghost.position, ghost.tags
+  local surface, force = engine.surface, engine.force
+  -- Defer external callbacks until the checked inventory has been charged.
+  local displaced, rail = ghost.revive{raise_revive=false}
+  if not rail then notice(player,engine,"blocked") return end
+  remove_cargo_items(train, RAIL_PLANNER, cost)
+  for _, stack in pairs(displaced or {}) do
+    surface.spill_item_stack{position=pos,stack=stack,enable_looted=true,force=force}
+  end
+  if state then paw.placed(state, target or pos) end
+  script.raise_script_revive{entity=rail,tags=tags}
+  return true
+end
+
+local function try_ghost(player, engine)
+  local train = engine.train
+  if not train or not train.manual_mode then return end
+  local state = storage.handcars[engine.unit_number]
+  local box = engine.bounding_box
+  local nearby = ghost_candidates(engine, {
+    {box.left_top.x-1,box.left_top.y-1},{box.right_bottom.x+1,box.right_bottom.y+1}})
+  if train.front_stock == engine and train.speed >= 0 then
+    local last, ahead, current = open_end_ahead(train)
+    local tip = last or ahead
+    if tip and (last or (state and not state.flight and not state.practice and train.speed>0)) then
+      local p = tip.location.position
+      local ghosts = ghost_candidates(engine, {{p.x-1,p.y-1},{p.x+1,p.y+1}})
+      local matches = connected_ghosts(tip,ghosts,turn_delta(train))
+      if #matches > 0 then
+        if last then
+          -- Make the whole junction available before the front wheel arrives.
+          -- The branches share one paw landing. With limited cargo, try the
+          -- driver's preferred branch first.
+          for _,ghost in ipairs(matches) do
+            if ghost.valid and engine.valid and train.valid then
+              build_ghost(player,engine,state,ghost,p)
+            end
+          end
+          return
+        elseif cargo_item_count(train, RAIL_PLANNER) >= rail_cost(matches[1].ghost_name) then
+          paw.approach(state,current.location.position,p)
+        end
+      end
+    end
+  end
+  -- A second fork or adjacent track can be in reach at the same time.
+  -- Re-scan each tick rather than retaining references to stale ghosts.
+  for _,ghost in ipairs(nearby) do
+    if build_ghost(player,engine,state,ghost) then return end
+  end
+end
+
+local tau = 2 * math.pi
+local function update_body(state)
+  local engine = state.entity
+  -- Remove the old independently positioned dog when loading a Phase 2 save.
+  if state.passenger then
+    if state.passenger.valid then state.passenger.destroy() end
+    state.passenger = nil
+  end
+  local ready = get_mode(engine) ~= MODE_OFF
+  local sprite = state.body
+  local surface = engine.surface.index
+  if sprite and sprite.valid and state.body_offset and state.body_surface == surface and
+      state.body_heading == engine.orientation and state.ready == ready then return end
+
+  -- The dog, box, deck and cab share one rigid frame and a single anchor.
+  local angle = engine.orientation * tau
+  local sx, cy = math.sin(angle), math.cos(angle)
+  local frame = math.floor(math.atan2(sx, cy*math.sqrt(2))*256/tau + .5) % 256
+  -- Match the native rolling-stock projection of the body sheet's {0,-1}
+  -- shift. Its longitudinal component is foreshortened by half.
+  local target = {entity=engine, offset={-.5*sx*cy, -1+.5*cy*cy}}
+  local name = (ready and "gromit-ready-" or "gromit-nap-") .. frame
+  if not sprite or not sprite.valid or state.body_surface ~= surface then
+    if sprite and sprite.valid then sprite.destroy() end
+    state.body = rendering.draw_sprite{
+      sprite=name, target=target,
+      surface=engine.surface, render_layer="higher-object-under"
+    }
+  else
+    if state.body_frame ~= frame or state.ready ~= ready then sprite.sprite = name end
+    if state.body_heading ~= engine.orientation then sprite.target = target end
+  end
+  state.body_surface, state.body_heading = surface, engine.orientation
+  state.body_frame, state.ready = frame, ready
+  state.body_offset = target.offset
+end
+
 script.on_event(defines.events.on_tick, function()
+  couplers.update(function(state)
+    update_body(state)
+    paw.update(state)
+  end)
   for _, player in pairs(game.players) do
     if player.connected then
       local engine = driven_engine(player)
       if engine and get_mode(engine) == MODE_LAY then
         try_lay(player, engine)
+      elseif engine and get_mode(engine) == MODE_GHOST then
+        try_ghost(player, engine)
       end
     end
   end
@@ -588,6 +749,21 @@ script.on_event(defines.events.on_entity_died, on_engine_destroyed, engine_filte
 script.on_event(defines.events.on_player_mined_entity, on_engine_destroyed, engine_filter)
 script.on_event(defines.events.on_robot_mined_entity, on_engine_destroyed, engine_filter)
 script.on_event(defines.events.script_raised_destroy, on_engine_destroyed, engine_filter)
+
+commands.add_command("gromit-paw", "Toggle practice flights in Lay or Ghost mode.", function(event)
+  if not event.player_index then return end
+  local player = game.get_player(event.player_index)
+  local engine = player and driven_engine(player)
+  if not engine or get_mode(engine) == MODE_OFF then
+    if player then player.print{"gromit-engine.paw-seat"} end
+    return
+  end
+  if not (storage.handcars and storage.handcars[engine.unit_number]) then couplers.rescan() end
+  local state = storage.handcars[engine.unit_number]
+  update_body(state)
+  local enabled = paw.toggle(state)
+  player.print{enabled and "gromit-engine.paw-on" or "gromit-engine.paw-off"}
+end)
 
 commands.add_command("gromit-engine", "Show the current Gromit Engine mode.", function(event)
   local player = game.get_player(event.player_index)

@@ -44,9 +44,33 @@ The engine itself has no cargo bay. Fuel stays in the normal locomotive fuel slo
 
 Cycle order: **Off → Lay → Ghost → Off**.
 
+The dog sleeps on the front deck in Off and sits up holding the rail crate in
+Lay and Ghost. Each engine keeps its pose when the driver leaves. Switch to Off
+before leaving the cab to let the dog sleep.
+
+### Lay mode paw
+
+Drive forward in Lay with the Gromit Engine leading. The paw aims for the
+joint at the open end, so you can still steer while it is in flight. It
+briefly expands on successful placement, then returns to the moving crate.
+If construction fails it retracts without that cue. When starting directly
+at an open end, construction can happen before the short fallback flight.
+The paw is visual only and never holds up the train or spends extra rails.
+
+### Paw flight preview
+
+Drive the engine in Lay or Ghost mode and enter `/gromit-paw` in chat. One
+white clay ball flies from the crate to a practice point ahead and returns.
+Repeat the command, change modes or leave the cab to stop. The preview has
+no inventory, power draw or construction jobs. It temporarily overrides
+automatic flights. Lay still builds normally.
+The practice point follows the heading at launch and can miss a curved rail.
+
 Lay mode is the Wrong Trousers mode: no blueprint required. Ghost mode is the planned-line mode: stamp rail ghosts, drive the engine along them, and the track appears.
 
-In Ghost mode the engine does not invent a new path. If the ghosts fork, the player steers onto the branch they want, the same way a vanilla train picks a junction. Nearby rail ghosts within one tile are built even if the train does not take that branch. The one-tile range is a V1 default and can change after playtesting.
+In Ghost mode the engine does not invent a new path. If the ghosts fork, the player steers onto the branch they want, the same way a vanilla train picks a junction. Nearby rail ghosts within one tile are built even if the train does not take that branch. The engine scans one tile around its footprint. At the end of the track it also checks the shared connection ahead, so a long curved piece can be built before the locomotive stops. Both branches at that connection can be built on the same tick with one paw landing.
+
+Ghost mode supports normal-quality ground rail ghosts belonging to your force. It spends rails only after a successful build. Clear obstacles and prepare landfill before driving the plan. A blocked ghost remains in place, and the engine retries it when in reach. Signals, supports, elevated rails, and tile ghosts are left alone.
 
 If Ghost mode reaches the end of the real track and there is no rail ghost ahead, the train stops. Ghost mode never lays a rail that was not already a ghost.
 
@@ -298,7 +322,7 @@ p.insert{name="coal", count=50}
 
 Place rails, put the engine on them, couple a cargo wagon, put rails in the wagon, fuel the engine, and drive. Press **N** to cycle Off → Lay → Ghost. A floating popup names the new mode. `/gromit-engine` prints the current mode while you are in the cab.
 
-Phase 6 playtest: Lay mode still drives and curves as before. Drive into a tree and a rock: they disappear, nothing is added to the wagon, and the rail is placed. Drive at water with landfill in the wagon: the water is filled and landfill is spent. Without landfill, the popup says not enough landfill and the train stops. A cliff, a building, another rail, or a biter stops placement with "can't lay the next rail". A curve that costs more rails than the wagon holds says "not enough rails". Ghost mode still does not build ghosts.
+Phase 6 playtest: Lay mode still drives and curves as before. Drive into a tree and a rock: they disappear, nothing is added to the wagon, and the rail is placed. Drive at water with landfill in the wagon: the water is filled and landfill is spent. Without landfill, the popup says not enough landfill and the train stops. A cliff, a building, another rail, or a biter stops placement with "can't lay the next rail". A curve that costs more rails than the wagon holds says "not enough rails". In Ghost mode, check both branches of a planned fork and verify that missing track stays missing.
 
 ---
 
@@ -310,4 +334,4 @@ None. The V1 plan is settled.
 
 ## Status
 
-0.0.6 clears trees and rocks, spends landfill on water, and stops for cliffs, buildings, conflicting rails, and biters. Ghost building is next.
+0.0.6 clears trees and rocks, spends landfill on water, and stops for cliffs, buildings, conflicting rails, and biters. Ghost mode now builds planned ground rails from cargo.
